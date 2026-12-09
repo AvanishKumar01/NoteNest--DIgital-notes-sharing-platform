@@ -44,14 +44,6 @@ export interface RegisteredUserRecord {
   createdAt: string;
 }
 
-export interface NoteSummary {
-  overview: string;
-  keyTopics: string[];
-  examFocus: string[];
-  sourceType: 'pdf' | 'metadata';
-  generatedAt: string;
-}
-
 export interface AcademicNote {
   id: string;
   title: string;
@@ -78,7 +70,6 @@ export interface AcademicNote {
   reviewedAt?: string;
   createdAt: string;
   downloadCount: number;
-  aiSummary?: NoteSummary;
 }
 
 export interface UploadNoteInput {

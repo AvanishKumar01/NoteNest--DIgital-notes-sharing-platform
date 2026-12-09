@@ -52,16 +52,12 @@ import type {
   AcademicNote,
   AuthPortalMode,
   CrAssignment,
-  NoteSummary,
   ReportRecord,
   StudentProfile,
   UploadNoteInput,
   UserRole,
 } from '../types/note';
-import {
-  fetchPdfBase64ForSummary,
-  fetchPdfBlobFromCloud,
-} from '../utils/cloudPdfStorage';
+import { fetchPdfBlobFromCloud } from '../utils/cloudPdfStorage';
 import { sanitizePdfFileName, triggerNoteDownload } from '../utils/pdfHelper';
 import { savePdfBlob } from '../utils/storageDb';
 
@@ -155,7 +151,6 @@ interface NotesContextValue {
   resolveReport: (reportId: string) => Promise<void>;
   approveNote: (noteId: string) => Promise<void>;
   rejectNote: (noteId: string, reason: string) => Promise<void>;
-  generateNoteSummary: (noteId: string) => Promise<NoteSummary>;
 }
 
 const NotesContext = createContext<NotesContextValue | null>(null);
@@ -220,10 +215,6 @@ function mapDocToNote(
       typeof data.reviewedAt === 'string' ? data.reviewedAt : undefined,
     createdAt: formatFirestoreDate(data.createdAt),
     downloadCount: Number(data.downloadCount ?? 0),
-    aiSummary:
-      data.aiSummary && typeof data.aiSummary === 'object'
-        ? (data.aiSummary as NoteSummary)
-        : undefined,
   };
 }
 
@@ -1610,91 +1601,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [uid, notes, activeRole, activeCr, showToast],
   );
 
-  const generateNoteSummary = useCallback(
-    async (noteId: string): Promise<NoteSummary> => {
-      if (!auth.currentUser) {
-        throw new Error('Please sign in to generate AI study summaries.');
-      }
-      const target = notes.find((n) => n.id === noteId);
-      if (!target) {
-        throw new Error('Note could not be found.');
-      }
-
-      const idToken = await auth.currentUser.getIdToken();
-      let pdfBase64: string | undefined;
-      try {
-        pdfBase64 = await fetchPdfBase64ForSummary(target);
-      } catch {
-        pdfBase64 = undefined;
-      }
-
-      const requestSummary = async (
-        inlinePdfBase64?: string,
-      ): Promise<{ ok: boolean; status: number; summary?: NoteSummary; error?: string }> => {
-        const res = await fetch('/api/notes/summarize', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            title: target.title,
-            subject: target.subject,
-            subjectCode: target.subjectCode,
-            semester: target.semester,
-            unit: target.unit,
-            description: target.description,
-            pdfBase64: inlinePdfBase64,
-          }),
-        });
-
-        const rawText = await res.text();
-        let parsed: { summary?: NoteSummary; error?: string } = {};
-        try {
-          parsed = rawText
-            ? (JSON.parse(rawText) as { summary?: NoteSummary; error?: string })
-            : {};
-        } catch {
-          parsed = {};
-        }
-
-        return {
-          ok: res.ok,
-          status: res.status,
-          summary: parsed.summary,
-          error:
-            parsed.error ||
-            (!res.ok ? `Summary request failed (${res.status}).` : undefined),
-        };
-      };
-
-      let result = await requestSummary(pdfBase64);
-      if (!result.ok && result.status === 413 && pdfBase64) {
-        result = await requestSummary(undefined);
-      }
-
-      if (!result.ok || !result.summary) {
-        throw new Error(
-          result.error || 'Failed to generate AI summary for this note.',
-        );
-      }
-
-      const summary = result.summary;
-      try {
-        await updateDoc(doc(db, 'notes', noteId), {
-          aiSummary: summary,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `notes/${noteId}`);
-      }
-
-      showToast('AI study summary generated and saved online', 'success');
-      return summary;
-    },
-    [notes, showToast],
-  );
-
   const value = useMemo<NotesContextValue>(
     () => ({
       authReady,
@@ -1742,7 +1648,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       resolveReport,
       approveNote,
       rejectNote,
-      generateNoteSummary,
     }),
     [
       authReady,
@@ -1790,7 +1695,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       resolveReport,
       approveNote,
       rejectNote,
-      generateNoteSummary,
     ],
   );
 

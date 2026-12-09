@@ -17,7 +17,7 @@ import {
 } from '../lib/firebase';
 import type { AcademicNote } from '../types/note';
 import { sanitizePdfFileName } from './pdfHelper';
-import { blobToBase64, getPdfBlob, savePdfBlob } from './storageDb';
+import { getPdfBlob, savePdfBlob } from './storageDb';
 
 const BINARY_CHUNK_BYTES = 360 * 1024; // ~480 KB base64 per Firestore chunk (< 700 KB rule cap)
 let storageBucketAvailable: boolean | null = null;
@@ -199,11 +199,4 @@ export async function fetchPdfBlobFromCloud(note: AcademicNote): Promise<Blob> {
   const pdfBlob = new Blob(byteParts, { type: 'application/pdf' });
   await savePdfBlob(note.id, pdfBlob);
   return pdfBlob;
-}
-
-export async function fetchPdfBase64ForSummary(
-  note: AcademicNote,
-): Promise<string> {
-  const blob = await fetchPdfBlobFromCloud(note);
-  return blobToBase64(blob);
 }

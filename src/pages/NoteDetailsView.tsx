@@ -2,13 +2,10 @@ import {
   ArrowLeft,
   Bookmark,
   BookmarkCheck,
-  BookOpenCheck,
   Download,
   FileText,
   Flag,
   Link2,
-  Loader2,
-  RefreshCw,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -37,7 +34,6 @@ export function NoteDetailsView({ noteId, onBack }: NoteDetailsViewProps) {
     toggleBookmark,
     downloadNote,
     submitReport,
-    generateNoteSummary,
     showToast,
   } = useNotes();
 
@@ -45,9 +41,6 @@ export function NoteDetailsView({ noteId, onBack }: NoteDetailsViewProps) {
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
   const [reportDetails, setReportDetails] = useState('');
-
-  const [isSummarizing, setIsSummarizing] = useState(false);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isReportOpen) return;
@@ -88,22 +81,6 @@ export function NoteDetailsView({ noteId, onBack }: NoteDetailsViewProps) {
     await submitReport(note.id, reportReason, reportDetails);
     setReportDetails('');
     setIsReportOpen(false);
-  };
-
-  const handleGenerateSummary = async () => {
-    setSummaryError(null);
-    setIsSummarizing(true);
-    try {
-      await generateNoteSummary(note.id);
-    } catch (err) {
-      setSummaryError(
-        err instanceof Error
-          ? err.message
-          : 'Could not generate AI summary right now.',
-      );
-    } finally {
-      setIsSummarizing(false);
-    }
   };
 
   const handleCopyShareLink = async () => {
@@ -271,8 +248,8 @@ export function NoteDetailsView({ noteId, onBack }: NoteDetailsViewProps) {
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {note.storageMode === 'storage'
-                        ? 'Stored in Firebase Storage · ready for download or AI summary'
-                        : 'Stored online in Cloud Firestore · ready for download or AI summary'}
+                        ? 'Stored in Firebase Storage · ready for download'
+                        : 'Stored online in Cloud Firestore · ready for download'}
                     </p>
                   </div>
                 </div>
@@ -289,130 +266,6 @@ export function NoteDetailsView({ noteId, onBack }: NoteDetailsViewProps) {
               </div>
             </div>
           </article>
-
-          <section
-            aria-label="AI-assisted study summary"
-            className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="font-display text-base font-semibold text-navy-950">
-                  AI-Assisted Study Summary
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Reads the saved online PDF document directly to extract core
-                  concepts and exam checkpoints.
-                </p>
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={isSummarizing}
-                onClick={() => {
-                  void handleGenerateSummary();
-                }}
-                className="inline-flex h-9 items-center gap-2 self-start rounded-lg bg-blue-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0"
-              >
-                {isSummarizing ? (
-                  <>
-                    <Loader2
-                      className="h-3.5 w-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                    <span>Generating...</span>
-                  </>
-                ) : note.aiSummary ? (
-                  <>
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Regenerate Summary</span>
-                  </>
-                ) : (
-                  <>
-                    <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Generate Summary</span>
-                  </>
-                )}
-              </motion.button>
-            </div>
-
-            {summaryError && (
-              <div
-                role="alert"
-                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800"
-              >
-                {summaryError}
-              </div>
-            )}
-
-            {note.aiSummary ? (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="mt-5 space-y-5 border-t border-slate-100 pt-5"
-              >
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 tabular-nums">
-                  <span>
-                    {note.aiSummary.sourceType === 'pdf'
-                      ? 'Extracted from attached PDF'
-                      : 'Generated from syllabus metadata'}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>Updated {note.aiSummary.generatedAt}</span>
-                </div>
-
-                <p className="text-sm leading-relaxed text-slate-700">
-                  {note.aiSummary.overview}
-                </p>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <div>
-                    <h4 className="font-display text-xs font-semibold text-navy-950">
-                      Key Topics Covered
-                    </h4>
-                    <ul className="mt-2.5 space-y-2 text-sm text-slate-700">
-                      {note.aiSummary.keyTopics.map((topic, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <span
-                            className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600"
-                            aria-hidden="true"
-                          />
-                          <span>{topic}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div>
-                    <h4 className="font-display text-xs font-semibold text-navy-950">
-                      Exam Revision Focus
-                    </h4>
-                    <ul className="mt-2.5 space-y-2 text-sm text-slate-700">
-                      {note.aiSummary.examFocus.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <span
-                            className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-navy-800"
-                            aria-hidden="true"
-                          />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </motion.div>
-            ) : (
-              !isSummarizing && (
-                <p className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-500">
-                  Click{' '}
-                  <strong className="text-navy-950">Generate Summary</strong> to
-                  create a structured revision outline and exam checklist for
-                  this unit.
-                </p>
-              )
-            )}
-          </section>
         </div>
 
         <aside className="space-y-5 lg:col-span-4">
