@@ -15,6 +15,7 @@ const SECTION_TITLES: Record<
   upload: { parent: 'NoteNest', title: 'Upload Notes' },
   library: { parent: 'NoteNest', title: 'My Library' },
   review: { parent: 'NoteNest', title: 'CR & Admin Dashboard' },
+  admin: { parent: 'NoteNest', title: 'Admin Controls' },
   details: { parent: 'NoteNest', title: 'Note Details' },
 };
 

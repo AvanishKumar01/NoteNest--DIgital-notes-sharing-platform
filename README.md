@@ -71,10 +71,24 @@ Think of **NoteNest** as three connected layers working together:
 ### Running Locally
 ```bash
 npm install
-# Ensure GEMINI_API_KEY is set in your .env file (never commit .env)
+# Ensure GEMINI_API_KEY and Firebase Admin env vars are set in .env (never commit .env)
 npm run dev
 ```
 Open `http://localhost:3000` for Student Contributor Login, or `http://localhost:3000/?portal=reviewer` for Reviewer / CR Sign-In.
+
+### Deploying to Vercel
+NoteNest is configured for Vercel via `vercel.json`, Vite static output (`dist/`), and Serverless API entry points (`api/health.ts`, `api/notes/summarize.ts`, `api/index.ts`) backed by `server/api.ts`:
+
+1. Import the repository in **Vercel** (`Framework Preset: Vite`, Build Command: `npm run build`, Output Directory: `dist`).
+2. Add the **Server-Side Environment Variables** in **Vercel Project Settings -> Environment Variables**:
+   - `GEMINI_API_KEY` *(Required)*: Your Google Gemini API key for AI study summaries.
+   - `GEMINI_MODEL` *(Optional)*: Model override (defaults to `gemini-4-hydrogen`).
+   - `FIREBASE_PROJECT_ID` *(Recommended)*: `gen-lang-client-0146076929`
+   - `FIREBASE_CLIENT_EMAIL` *(Recommended)*: Service account email from Firebase Console -> Project Settings -> Service accounts.
+   - `FIREBASE_PRIVATE_KEY` *(Recommended)*: Service account private key (with `\n` newlines).
+   - `FIREBASE_SERVICE_ACCOUNT_KEY` *(Alternative to the 3 individual Firebase Admin vars above)*: Full service account JSON string.
+   - Optional `VITE_FIREBASE_*` public Web SDK overrides if you want to override `firebase-applet-config.json`.
+3. Add your deployed Vercel domain (`your-app.vercel.app`) to **Firebase Console -> Authentication -> Settings -> Authorized domains** so Google Sign-In works on your Vercel URL.
 
 ---
 
