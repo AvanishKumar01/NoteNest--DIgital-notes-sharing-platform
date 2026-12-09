@@ -1,0 +1,470 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection validation sentinel
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() <= 120
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'avanish.kumar_cs26@gla.ac.in';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function myEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function hasReviewerRecord() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/reviewerAccess/$(myEmailKey()));
+    }
+
+    function getReviewerRecord() {
+      return get(/databases/$(database)/documents/reviewerAccess/$(myEmailKey())).data;
+    }
+
+    function isCrForScope(course, semester, section) {
+      return hasReviewerRecord()
+        && getReviewerRecord().active == true
+        && getReviewerRecord().course == course
+        && getReviewerRecord().semester == semester
+        && getReviewerRecord().section == section;
+    }
+
+    function isCrForNote(noteData) {
+      return isCrForScope(noteData.course, noteData.semester, noteData.section);
+    }
+
+    function canReadNoteDoc(noteData) {
+      return noteData.status == 'approved'
+        || noteData.authorId == request.auth.uid
+        || isAdmin()
+        || isCrForNote(noteData);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'course', 'semester', 'section', 'isConfigured', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'course', 'semester', 'section', 'isConfigured', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.course is string && data.course.size() >= 2 && data.course.size() <= 80
+        && data.semester is number && data.semester >= 1 && data.semester <= 8
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 4
+        && data.isConfigured is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCrAssignment(data) {
+      return data.keys().hasAll(['crName', 'crEmail', 'crEmailKey', 'course', 'semester', 'section', 'assignedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['crName', 'crEmail', 'crEmailKey', 'course', 'semester', 'section', 'assignedBy', 'createdAt', 'updatedAt'])
+        && data.crName is string && data.crName.size() >= 2 && data.crName.size() <= 100
+        && data.crEmail is string && data.crEmail.size() >= 3 && data.crEmail.size() <= 120
+        && data.crEmailKey is string && isValidId(data.crEmailKey) && data.crEmailKey.size() >= 3 && data.crEmailKey.size() <= 120
+        && data.course is string && data.course.size() >= 2 && data.course.size() <= 80
+        && data.semester is number && data.semester >= 1 && data.semester <= 8
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 4
+        && data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewerAccess(data) {
+      return data.keys().hasAll(['assignmentId', 'crName', 'crEmail', 'course', 'semester', 'section', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['assignmentId', 'crName', 'crEmail', 'course', 'semester', 'section', 'active', 'updatedAt'])
+        && data.assignmentId is string && isValidId(data.assignmentId)
+        && data.crName is string && data.crName.size() >= 2 && data.crName.size() <= 100
+        && data.crEmail is string && data.crEmail.size() >= 3 && data.crEmail.size() <= 120
+        && data.course is string && data.course.size() >= 2 && data.course.size() <= 80
+        && data.semester is number && data.semester >= 1 && data.semester <= 8
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 4
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiSummary(summary) {
+      return summary is map
+        && summary.keys().hasAll(['overview', 'keyTopics', 'examFocus', 'sourceType', 'generatedAt'])
+        && summary.keys().hasOnly(['overview', 'keyTopics', 'examFocus', 'sourceType', 'generatedAt'])
+        && summary.overview is string && summary.overview.size() >= 5 && summary.overview.size() <= 3000
+        && summary.keyTopics is list && summary.keyTopics.size() >= 1 && summary.keyTopics.size() <= 12
+        && summary.keyTopics[0] is string
+        && summary.examFocus is list && summary.examFocus.size() >= 1 && summary.examFocus.size() <= 12
+        && summary.examFocus[0] is string
+        && summary.sourceType in ['pdf', 'metadata']
+        && summary.generatedAt is string && summary.generatedAt.size() >= 4 && summary.generatedAt.size() <= 32;
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll([
+          'title', 'subject', 'subjectCode', 'course', 'semester', 'section', 'unit',
+          'description', 'fileName', 'fileSizeKb', 'pageCount', 'storageMode',
+          'authorId', 'authorName', 'authorCourse', 'status', 'createdAt', 'updatedAt', 'downloadCount'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subject', 'subjectCode', 'course', 'semester', 'section', 'unit',
+          'description', 'fileName', 'fileSizeKb', 'pageCount', 'storageMode', 'storagePath', 'fileUrl',
+          'authorId', 'authorName', 'authorCourse', 'status',
+          'rejectionReason', 'reviewedBy', 'reviewedByUid', 'reviewedAt',
+          'createdAt', 'updatedAt', 'downloadCount', 'aiSummary'
+        ])
+        && data.title is string && data.title.size() >= 5 && data.title.size() <= 160
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120
+        && data.subjectCode is string && data.subjectCode.size() >= 2 && data.subjectCode.size() <= 24
+        && data.course is string && data.course.size() >= 2 && data.course.size() <= 80
+        && data.semester is number && data.semester >= 1 && data.semester <= 8
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 4
+        && data.unit is number && data.unit >= 1 && data.unit <= 5
+        && data.description is string && data.description.size() >= 15 && data.description.size() <= 2000
+        && data.fileName is string && data.fileName.size() >= 5 && data.fileName.size() <= 180
+        && data.fileSizeKb is number && data.fileSizeKb >= 1 && data.fileSizeKb <= 20000
+        && data.pageCount is number && data.pageCount >= 1 && data.pageCount <= 500
+        && data.storageMode in ['storage', 'firestore']
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 300))
+        && (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 1000))
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100
+        && data.authorCourse is string && data.authorCourse.size() >= 2 && data.authorCourse.size() <= 120
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 1000))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 120))
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128))
+        && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.downloadCount is number && data.downloadCount >= 0
+        && (!('aiSummary' in data) || isValidAiSummary(data.aiSummary));
+    }
+
+    function isValidNoteFile(data, noteId) {
+      return data.keys().hasAll(['noteId', 'authorId', 'fileName', 'fileSizeKb', 'chunkCount', 'mimeType', 'createdAt'])
+        && data.keys().hasOnly(['noteId', 'authorId', 'fileName', 'fileSizeKb', 'chunkCount', 'mimeType', 'createdAt'])
+        && data.noteId is string && data.noteId == noteId && isValidId(data.noteId)
+        && data.authorId is string && isValidId(data.authorId)
+        && data.fileName is string && data.fileName.size() >= 5 && data.fileName.size() <= 180
+        && data.fileSizeKb is number && data.fileSizeKb >= 1 && data.fileSizeKb <= 20000
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 60
+        && data.mimeType == 'application/pdf'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNoteFileChunk(data) {
+      return data.keys().hasAll(['authorId', 'index', 'data'])
+        && data.keys().hasOnly(['authorId', 'index', 'data'])
+        && data.authorId is string && isValidId(data.authorId)
+        && data.index is number && data.index >= 0 && data.index < 60
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 700000;
+    }
+
+    function isValidBookmark(data, userId, noteId) {
+      return data.keys().hasAll(['userId', 'noteId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'noteId', 'createdAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.noteId is string && data.noteId == noteId && isValidId(data.noteId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'noteId', 'noteTitle', 'noteCourse', 'noteSemester', 'noteSection',
+          'reportedByUid', 'reportedByName', 'reason', 'resolved', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'noteId', 'noteTitle', 'noteCourse', 'noteSemester', 'noteSection',
+          'reportedByUid', 'reportedByName', 'reason', 'details', 'resolved', 'resolvedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.noteId is string && isValidId(data.noteId)
+        && data.noteTitle is string && data.noteTitle.size() >= 2 && data.noteTitle.size() <= 160
+        && data.noteCourse is string && data.noteCourse.size() >= 2 && data.noteCourse.size() <= 80
+        && data.noteSemester is number && data.noteSemester >= 1 && data.noteSemester <= 8
+        && data.noteSection is string && data.noteSection.size() >= 1 && data.noteSection.size() <= 4
+        && data.reportedByUid is string && isValidId(data.reportedByUid)
+        && data.reportedByName is string && data.reportedByName.size() >= 2 && data.reportedByName.size() <= 100
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 160
+        && (!('details' in data) || (data.details is string && data.details.size() <= 1000))
+        && data.resolved is bool
+        && (!('resolvedBy' in data) || (data.resolvedBy is string && data.resolvedBy.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'course', 'semester', 'section', 'isConfigured', 'updatedAt']);
+
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow create, update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+      }
+
+      match /bookmarks/{noteId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && isValidBookmark(incoming(), userId, noteId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/notes/$(noteId));
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(userId)
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    match /crAssignments/{assignmentId} {
+      allow get: if isAdmin() && isValidId(assignmentId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(assignmentId)
+        && isValidCrAssignment(incoming())
+        && incoming().assignedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(assignmentId)
+        && isValidCrAssignment(incoming())
+        && incoming().assignedBy == existing().assignedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['crName', 'crEmail', 'crEmailKey', 'course', 'semester', 'section', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    match /reviewerAccess/{emailKey} {
+      allow get: if isVerifiedUser() && isValidId(emailKey) && (isAdmin() || emailKey == myEmailKey());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(emailKey)
+        && isValidReviewerAccess(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(emailKey);
+    }
+
+    match /notes/{noteId} {
+      allow get: if isVerifiedUser() && isValidId(noteId) && canReadNoteDoc(existing());
+      allow list: if isVerifiedUser() && canReadNoteDoc(existing());
+      allow create: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidNote(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().downloadCount == 0
+        && !('rejectionReason' in incoming())
+        && !('reviewedBy' in incoming())
+        && !('reviewedByUid' in incoming())
+        && !('reviewedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidNote(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin or section-scoped CR approves or rejects a pending note (Admin can override terminal state)
+          (
+            (isAdmin() || (isCrForNote(existing()) && existing().status == 'pending'))
+            && incoming().status in ['approved', 'rejected']
+            && (incoming().status != 'rejected' || ('rejectionReason' in incoming() && incoming().rejectionReason.size() >= 10))
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'reviewedBy', 'reviewedByUid', 'reviewedAt', 'updatedAt'])
+          )
+          ||
+          // Action 2: Authenticated user increments downloadCount on an approved note
+          (
+            existing().status == 'approved'
+            && incoming().downloadCount == existing().downloadCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount', 'updatedAt'])
+          )
+          ||
+          // Action 3: Authorized reader saves generated AI summary
+          (
+            canReadNoteDoc(existing())
+            && 'aiSummary' in incoming()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['aiSummary', 'updatedAt'])
+          )
+          ||
+          // Action 4: Author updates/resubmits their own unapproved note (resets status to pending)
+          (
+            existing().authorId == request.auth.uid
+            && existing().status != 'approved'
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subject', 'subjectCode', 'course', 'semester', 'section', 'unit',
+              'description', 'status', 'rejectionReason', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(noteId)
+        && (isAdmin() || (existing().authorId == request.auth.uid && existing().status != 'approved'));
+    }
+
+    match /noteFiles/{noteId} {
+      allow get: if isVerifiedUser()
+        && isValidId(noteId)
+        && exists(/databases/$(database)/documents/notes/$(noteId))
+        && canReadNoteDoc(get(/databases/$(database)/documents/notes/$(noteId)).data);
+
+      allow create: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidNoteFile(incoming(), noteId)
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/notes/$(noteId))
+        && get(/databases/$(database)/documents/notes/$(noteId)).data.authorId == request.auth.uid;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(noteId)
+        && (
+          isAdmin()
+          || (
+            existing().authorId == request.auth.uid
+            && (!exists(/databases/$(database)/documents/notes/$(noteId)) || get(/databases/$(database)/documents/notes/$(noteId)).data.status != 'approved')
+          )
+        );
+
+      match /chunks/{chunkId} {
+        allow get, list: if isVerifiedUser()
+          && isValidId(noteId)
+          && exists(/databases/$(database)/documents/notes/$(noteId))
+          && canReadNoteDoc(get(/databases/$(database)/documents/notes/$(noteId)).data);
+
+        allow create: if isVerifiedUser()
+          && isValidId(noteId)
+          && isValidId(chunkId)
+          && isValidNoteFileChunk(incoming())
+          && incoming().authorId == request.auth.uid
+          && exists(/databases/$(database)/documents/noteFiles/$(noteId))
+          && get(/databases/$(database)/documents/noteFiles/$(noteId)).data.authorId == request.auth.uid;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(noteId)
+          && isValidId(chunkId)
+          && (isAdmin() || existing().authorId == request.auth.uid);
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get, list: if isVerifiedUser()
+        && (
+          isAdmin()
+          || existing().reportedByUid == request.auth.uid
+          || isCrForScope(existing().noteCourse, existing().noteSemester, existing().noteSection)
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reportedByUid == request.auth.uid
+        && incoming().resolved == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/notes/$(incoming().noteId))
+        && get(/databases/$(database)/documents/notes/$(incoming().noteId)).data.course == incoming().noteCourse
+        && get(/databases/$(database)/documents/notes/$(incoming().noteId)).data.semester == incoming().noteSemester
+        && get(/databases/$(database)/documents/notes/$(incoming().noteId)).data.section == incoming().noteSection;
+
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && (isAdmin() || (existing().resolved == false && isCrForScope(existing().noteCourse, existing().noteSemester, existing().noteSection)))
+        && incoming().reportedByUid == existing().reportedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'updatedAt']);
+    }
+  }
+}

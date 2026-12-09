@@ -1,0 +1,6 @@
+{
+  "name": "GLA Digital Notes",
+  "description": "Digital Notes Sharing Platform for GLA University students, contributors, and Class Representatives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

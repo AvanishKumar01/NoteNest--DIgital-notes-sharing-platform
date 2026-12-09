@@ -1,0 +1,535 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public academic profile for a NoteNest user without PII fields.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "course": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "semester": {
+          "type": "number"
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "course", "semester", "section", "isConfigured", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record containing verified email address for a user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Admin authorization record mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "CrAssignment": {
+      "title": "CrAssignment",
+      "description": "Admin-managed Class Representative assignment binding a reviewer to one course, semester, and section.",
+      "type": "object",
+      "properties": {
+        "crName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "crEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "crEmailKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "course": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "semester": {
+          "type": "number"
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "assignedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["crName", "crEmail", "crEmailKey", "course", "semester", "section", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "ReviewerAccess": {
+      "title": "ReviewerAccess",
+      "description": "Deterministic email-keyed authorization lookup for Class Representatives.",
+      "type": "object",
+      "properties": {
+        "assignmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "crName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "crEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "course": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "semester": {
+          "type": "number"
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["assignmentId", "crName", "crEmail", "course", "semester", "section", "active", "updatedAt"]
+    },
+    "AcademicNote": {
+      "title": "AcademicNote",
+      "description": "Academic lecture note metadata, review workflow state, and AI study summary.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "subjectCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "course": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "semester": {
+          "type": "number"
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "unit": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 2000
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180
+        },
+        "fileSizeKb": {
+          "type": "number"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "storageMode": {
+          "type": "string",
+          "enum": ["storage", "firestore"]
+        },
+        "storagePath": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "fileUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "authorCourse": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewedAt": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "downloadCount": {
+          "type": "number"
+        },
+        "aiSummary": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "title",
+        "subject",
+        "subjectCode",
+        "course",
+        "semester",
+        "section",
+        "unit",
+        "description",
+        "fileName",
+        "fileSizeKb",
+        "pageCount",
+        "storageMode",
+        "authorId",
+        "authorName",
+        "authorCourse",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "downloadCount"
+      ]
+    },
+    "NoteFileMeta": {
+      "title": "NoteFileMeta",
+      "description": "Metadata header for PDF bytes stored in Firestore chunks.",
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180
+        },
+        "fileSizeKb": {
+          "type": "number"
+        },
+        "chunkCount": {
+          "type": "number"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["application/pdf"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["noteId", "authorId", "fileName", "fileSizeKb", "chunkCount", "mimeType", "createdAt"]
+    },
+    "NoteFileChunk": {
+      "title": "NoteFileChunk",
+      "description": "Single base64 chunk (<= 500 KB) of a stored PDF document.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "number"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 700000
+        }
+      },
+      "required": ["authorId", "index", "data"]
+    },
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "Private user bookmark referencing an AcademicNote.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "noteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "noteId", "createdAt"]
+    },
+    "ReportRecord": {
+      "title": "ReportRecord",
+      "description": "Student-submitted report flagging an academic note for review.",
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "noteTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "noteCourse": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "noteSemester": {
+          "type": "number"
+        },
+        "noteSection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "reportedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportedByName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "noteId",
+        "noteTitle",
+        "noteCourse",
+        "noteSemester",
+        "noteSection",
+        "reportedByUid",
+        "reportedByName",
+        "reason",
+        "resolved",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public academic profiles keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII record containing verified email."
+    },
+    "/users/{userId}/bookmarks/{noteId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "Private per-user bookmarked note references."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Explicit admin grants managed by bootstrapped admin."
+    },
+    "/crAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/CrAssignment" },
+      "description": "Admin-managed Class Representative section assignments."
+    },
+    "/reviewerAccess/{emailKey}": {
+      "schema": { "$ref": "#/entities/ReviewerAccess" },
+      "description": "Email-keyed authorization documents checked by security rules."
+    },
+    "/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/AcademicNote" },
+      "description": "Academic notes catalog, approval workflow state, and AI summaries."
+    },
+    "/noteFiles/{noteId}": {
+      "schema": { "$ref": "#/entities/NoteFileMeta" },
+      "description": "PDF attachment metadata header synchronized with parent note."
+    },
+    "/noteFiles/{noteId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/NoteFileChunk" },
+      "description": "Chunked PDF binary payload when stored in Cloud Firestore."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportRecord" },
+      "description": "Flagged note reports reviewed by scoped CRs and Admins."
+    }
+  }
+}
