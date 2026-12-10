@@ -16,6 +16,7 @@ export interface StudentProfile {
   id: string;
   name: string;
   email: string;
+  phoneNumber?: string;
   course: string;
   semester: number;
   section: string;

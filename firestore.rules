@@ -29,11 +29,22 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
+    function hasVerifiedEmail() {
       return isSignedIn()
         && request.auth.token.email is string
         && request.auth.token.email.size() <= 120
         && request.auth.token.email_verified == true;
+    }
+
+    function hasVerifiedPhone() {
+      return isSignedIn()
+        && request.auth.token.phone_number is string
+        && request.auth.token.phone_number.size() >= 7
+        && request.auth.token.phone_number.size() <= 20;
+    }
+
+    function isVerifiedUser() {
+      return hasVerifiedEmail() || hasVerifiedPhone();
     }
 
     function isOwner(userId) {
@@ -41,13 +52,13 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser()
+      return hasVerifiedEmail()
         && request.auth.token.email.lower() == 'avanish.kumar_cs26@gla.ac.in';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin()
-        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+        || (hasVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
     function myEmailKey() {
@@ -55,7 +66,7 @@ service cloud.firestore {
     }
 
     function hasReviewerRecord() {
-      return isVerifiedUser()
+      return hasVerifiedEmail()
         && exists(/databases/$(database)/documents/reviewerAccess/$(myEmailKey()));
     }
 
@@ -97,10 +108,12 @@ service cloud.firestore {
     }
 
     function isValidUserPrivateInfo(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phoneNumber', 'updatedAt'])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 120))
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 20))
+        && (('email' in data) || ('phoneNumber' in data))
         && data.updatedAt is timestamp;
     }
 
@@ -291,7 +304,7 @@ service cloud.firestore {
     }
 
     match /admins/{userId} {
-      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow get: if hasVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
       allow list: if isBootstrappedAdmin();
       allow create: if isBootstrappedAdmin()
         && isValidId(userId)
@@ -320,7 +333,7 @@ service cloud.firestore {
     }
 
     match /reviewerAccess/{emailKey} {
-      allow get: if isVerifiedUser() && isValidId(emailKey) && (isAdmin() || emailKey == myEmailKey());
+      allow get: if hasVerifiedEmail() && isValidId(emailKey) && (isAdmin() || emailKey == myEmailKey());
       allow list: if isAdmin();
       allow create, update: if isAdmin()
         && isValidId(emailKey)
