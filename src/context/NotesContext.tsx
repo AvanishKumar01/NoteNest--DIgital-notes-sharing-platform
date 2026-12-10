@@ -1,15 +1,12 @@
 import {
-  RecaptchaVerifier,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   reload,
   sendEmailVerification,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
   updateProfile,
-  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
 import {
@@ -97,8 +94,6 @@ interface NotesContextValue {
   authError: string | null;
   authNotice: string | null;
   isSigningIn: boolean;
-  phoneOtpSent: boolean;
-  pendingPhoneNumber: string | null;
   activeRole: UserRole;
   studentProfile: StudentProfile;
   crAssignments: CrAssignment[];
@@ -119,19 +114,13 @@ interface NotesContextValue {
   signInContributorEmail: (email: string, password: string) => Promise<void>;
   signUpContributorEmail: (input: ContributorSignupInput) => Promise<void>;
   signInReviewerEmail: (email: string, password: string) => Promise<void>;
-  sendPhoneOtp: (
-    phoneNumber: string,
-    recaptchaContainer: HTMLElement,
-  ) => Promise<boolean>;
-  verifyPhoneOtp: (otpCode: string) => Promise<void>;
-  resetPhoneAuth: () => void;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<void>;
   logout: () => Promise<void>;
   openProfileModal: () => void;
   closeProfileModal: () => void;
   updateStudentProfile: (
-    profile: Omit<StudentProfile, 'id' | 'email' | 'phoneNumber' | 'isConfigured'>,
+    profile: Omit<StudentProfile, 'id' | 'email' | 'isConfigured'>,
   ) => Promise<void>;
   addCrAssignment: (
     assignment: Omit<CrAssignment, 'id' | 'crEmailKey' | 'assignedBy'>,
@@ -250,11 +239,6 @@ function getInitialPortalMode(): AuthPortalMode {
   }
 }
 
-function isUserIdentityVerified(user: User | null): boolean {
-  if (!user) return false;
-  return Boolean(user.emailVerified || user.phoneNumber);
-}
-
 function getFriendlyAuthError(err: unknown): string {
   const code =
     typeof err === 'object' && err && 'code' in err
@@ -268,36 +252,15 @@ function getFriendlyAuthError(err: unknown): string {
     return 'Previous sign-in window was cancelled. Please click Sign In again.';
   }
   if (code === 'auth/popup-blocked') {
-    return 'Your browser blocked the Google sign-in popup. Please allow popups for this site or sign in with Email & Password or Phone Number below.';
+    return 'Your browser blocked the Google sign-in popup. Please allow popups for this site or sign in with Email & Password below.';
   }
   if (code === 'auth/unauthorized-domain') {
     const host =
       typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-    return `Sign-In is not authorized for "${host}" in Firebase Console yet (Authentication -> Settings -> Authorized domains). Add this domain in Firebase Console or use Email & Password.`;
+    return `Google Sign-In is not authorized for "${host}" in Firebase Console yet (Authentication -> Settings -> Authorized domains). Add this domain in Firebase Console or use Email & Password.`;
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'This sign-in method is not enabled in Firebase Console yet (Authentication -> Sign-in method). Enable Phone / Email sign-in in Firebase Console or use "Continue with Google".';
-  }
-  if (code === 'auth/billing-not-enabled') {
-    return 'Firebase Phone SMS verification requires billing enabled on your Firebase project (or configured test phone numbers in Firebase Console -> Authentication -> Sign-in method -> Phone).';
-  }
-  if (code === 'auth/invalid-phone-number') {
-    return 'Please enter a valid mobile number including country code (for example +91 98765 43210).';
-  }
-  if (code === 'auth/missing-phone-number') {
-    return 'Please enter your phone number to receive a verification OTP.';
-  }
-  if (code === 'auth/invalid-verification-code') {
-    return 'The 6-digit OTP code is incorrect. Please check your SMS and try again.';
-  }
-  if (code === 'auth/code-expired') {
-    return 'This verification code has expired. Please request a new OTP.';
-  }
-  if (code === 'auth/quota-exceeded') {
-    return 'SMS verification quota exceeded for this project. Please try again later or sign in with Google or Email.';
-  }
-  if (code === 'auth/captcha-check-failed') {
-    return 'reCAPTCHA security check failed. Please try sending the code again.';
+    return 'Email/Password sign-in is not enabled in Firebase Console yet (Authentication -> Sign-in method -> Email/Password). Enable it in Firebase Console or use "Continue with Google".';
   }
   if (code === 'auth/email-already-in-use') {
     return 'An account with this email already exists. Switch to Sign In instead.';
@@ -336,16 +299,10 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const authPortalRef = useRef<AuthPortalMode>(authPortalMode);
   const pendingSignupRef = useRef<PendingSignupProfile | null>(null);
   const manualAuthInFlightRef = useRef(false);
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-  const phoneConfirmationRef = useRef<ConfirmationResult | null>(null);
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
-  const [pendingPhoneNumber, setPendingPhoneNumber] = useState<string | null>(
-    null,
-  );
   const [activeRole, setActiveRole] = useState<UserRole>('student');
   const [activeCr, setActiveCr] = useState<CrAssignment | null>(null);
 
@@ -353,7 +310,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     id: '',
     name: '',
     email: '',
-    phoneNumber: undefined,
     course: 'B.Tech CSE',
     semester: 4,
     section: 'A',
@@ -370,45 +326,23 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const clearRecaptchaVerifier = useCallback(() => {
-    if (recaptchaVerifierRef.current) {
-      try {
-        recaptchaVerifierRef.current.clear();
-      } catch {
-        // Ignore cleanup errors if DOM element unmounted
+  const setAuthPortalMode = useCallback((mode: AuthPortalMode) => {
+    authPortalRef.current = mode;
+    setAuthPortalModeState(mode);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      const url = new URL(window.location.href);
+      if (mode === 'reviewer') {
+        url.searchParams.set('portal', 'reviewer');
+      } else {
+        url.searchParams.delete('portal');
       }
-      recaptchaVerifierRef.current = null;
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore history restriction
     }
   }, []);
-
-  const resetPhoneAuth = useCallback(() => {
-    clearRecaptchaVerifier();
-    phoneConfirmationRef.current = null;
-    setPhoneOtpSent(false);
-    setPendingPhoneNumber(null);
-  }, [clearRecaptchaVerifier]);
-
-  const setAuthPortalMode = useCallback(
-    (mode: AuthPortalMode) => {
-      authPortalRef.current = mode;
-      setAuthPortalModeState(mode);
-      setAuthError(null);
-      setAuthNotice(null);
-      resetPhoneAuth();
-      try {
-        const url = new URL(window.location.href);
-        if (mode === 'reviewer') {
-          url.searchParams.set('portal', 'reviewer');
-        } else {
-          url.searchParams.delete('portal');
-        }
-        window.history.replaceState({}, '', url.toString());
-      } catch {
-        // Ignore history restriction
-      }
-    },
-    [resetPhoneAuth],
-  );
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
   const clearAuthNotice = useCallback(() => setAuthNotice(null), []);
@@ -439,7 +373,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       id: '',
       name: '',
       email: '',
-      phoneNumber: undefined,
       course: 'B.Tech CSE',
       semester: 4,
       section: 'A',
@@ -456,7 +389,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (!isUserIdentityVerified(user)) {
+      if (!user.emailVerified) {
         setFirebaseUser(user);
         resetUserSessionState();
         setAuthReady(true);
@@ -464,21 +397,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       }
 
       const email = (user.email ?? '').trim().toLowerCase();
-      const phoneNumber = (user.phoneNumber ?? '').trim();
-      const hasVerifiedEmailIdentity = Boolean(user.emailVerified && email);
-      const emailKey = hasVerifiedEmailIdentity ? emailToKey(email) : '';
+      const emailKey = emailToKey(email);
 
       try {
-        // 1. Resolve authoritative role from Firestore rules sources (email-verified accounts only)
+        // 1. Resolve authoritative role from Firestore rules sources
         let resolvedRole: UserRole = 'student';
         let resolvedCr: CrAssignment | null = null;
 
-        if (
-          hasVerifiedEmailIdentity &&
-          email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
-        ) {
+        if (email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
           resolvedRole = 'admin';
-        } else if (hasVerifiedEmailIdentity) {
+        } else {
           try {
             const adminSnap = await getDoc(doc(db, 'admins', user.uid));
             if (adminSnap.exists()) {
@@ -489,11 +417,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        if (
-          resolvedRole !== 'admin' &&
-          hasVerifiedEmailIdentity &&
-          emailKey.length >= 3
-        ) {
+        if (resolvedRole !== 'admin' && emailKey.length >= 3) {
           try {
             const reviewerSnap = await getDoc(
               doc(db, 'reviewerAccess', emailKey),
@@ -533,7 +457,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           setFirebaseUser(null);
           resetUserSessionState();
           setAuthError(
-            `Access Denied: ${email || phoneNumber || 'This account'} is not authorized as a Class Representative or Admin. Please use the Student Contributor Login instead.`,
+            `Access Denied: ${email || 'This account'} is not authorized as a Class Representative or Admin. Please use the Student Contributor Login instead.`,
           );
           setAuthReady(true);
           return;
@@ -551,13 +475,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
         if (!userSnap.exists()) {
           const pending = pendingSignupRef.current;
-          const fallbackName = email
-            ? email.split('@')[0]
-            : phoneNumber
-              ? `Student ${phoneNumber.slice(-4)}`
-              : 'GLA Student';
           const rawName =
-            pending?.name.trim() || user.displayName?.trim() || fallbackName;
+            pending?.name.trim() ||
+            user.displayName?.trim() ||
+            email.split('@')[0] ||
+            'GLA Student';
           const initialName =
             rawName.length >= 2 ? rawName.slice(0, 100) : `${rawName} GLA`;
           const initialCourse = pending?.course ?? 'B.Tech CSE';
@@ -579,8 +501,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           });
           batch.set(privateRef, {
             uid: user.uid,
-            ...(email ? { email } : {}),
-            ...(phoneNumber ? { phoneNumber } : {}),
+            email,
             updatedAt: serverTimestamp(),
           });
 
@@ -594,7 +515,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             id: user.uid,
             name: initialName,
             email,
-            phoneNumber: phoneNumber || undefined,
             course: initialCourse,
             semester: initialSemester,
             section: initialSection,
@@ -612,7 +532,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             id: user.uid,
             name: String(uData.name ?? user.displayName ?? 'GLA Student'),
             email,
-            phoneNumber: phoneNumber || undefined,
             course: String(uData.course ?? 'B.Tech CSE'),
             semester: Number(uData.semester ?? 4),
             section: String(uData.section ?? 'A'),
@@ -625,7 +544,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         setFirebaseUser(user);
         setAuthError(null);
         setAuthNotice(null);
-        resetPhoneAuth();
       } catch (err) {
         // Sign out cleanly if profile/role bootstrap failed so user isn't half-signed-in
         await signOut(auth).catch(() => undefined);
@@ -640,7 +558,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         setAuthReady(true);
       }
     },
-    [resetUserSessionState, resetPhoneAuth],
+    [resetUserSessionState],
   );
 
   // Auth listener + role verification + user profile bootstrap
@@ -655,7 +573,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe();
   }, [resolveAuthenticatedUser]);
 
-  const uid = isUserIdentityVerified(firebaseUser) ? firebaseUser!.uid : null;
+  const uid = firebaseUser?.emailVerified ? firebaseUser.uid : null;
 
   // Live Firestore subscriptions strictly gated on verified authentication
   useEffect(() => {
@@ -928,7 +846,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   }, [approvedNotes, myNotes, reviewNotes]);
 
   const needsEmailVerification = Boolean(
-    firebaseUser && !isUserIdentityVerified(firebaseUser),
+    firebaseUser && !firebaseUser.emailVerified,
   );
 
   const currentUserName = useMemo(() => {
@@ -1099,91 +1017,19 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     }
   }, [resolveAuthenticatedUser]);
 
-  const sendPhoneOtp = useCallback(
-    async (
-      phoneNumber: string,
-      recaptchaContainer: HTMLElement,
-    ): Promise<boolean> => {
-      const normalized = phoneNumber.replace(/[\s()-]/g, '').trim();
-      authPortalRef.current = 'contributor';
-      setAuthPortalModeState('contributor');
-      setAuthError(null);
-      setAuthNotice(null);
-      setIsSigningIn(true);
-      try {
-        clearRecaptchaVerifier();
-        recaptchaContainer.innerHTML = '';
-        const verifier = new RecaptchaVerifier(auth, recaptchaContainer, {
-          size: 'invisible',
-        });
-        recaptchaVerifierRef.current = verifier;
-        const confirmation = await signInWithPhoneNumber(
-          auth,
-          normalized,
-          verifier,
-        );
-        phoneConfirmationRef.current = confirmation;
-        setPendingPhoneNumber(normalized);
-        setPhoneOtpSent(true);
-        setAuthNotice(`Verification code sent via SMS to ${normalized}.`);
-        return true;
-      } catch (err) {
-        clearRecaptchaVerifier();
-        setAuthError(getFriendlyAuthError(err));
-        return false;
-      } finally {
-        setIsSigningIn(false);
-      }
-    },
-    [clearRecaptchaVerifier],
-  );
-
-  const verifyPhoneOtp = useCallback(
-    async (otpCode: string) => {
-      const confirmation = phoneConfirmationRef.current;
-      if (!confirmation) {
-        setAuthError(
-          'Your OTP session expired. Please request a new verification code.',
-        );
-        setPhoneOtpSent(false);
-        return;
-      }
-
-      authPortalRef.current = 'contributor';
-      setAuthPortalModeState('contributor');
-      setAuthError(null);
-      setAuthNotice(null);
-      setIsSigningIn(true);
-      manualAuthInFlightRef.current = true;
-      try {
-        const cred = await confirmation.confirm(otpCode.trim());
-        await resolveAuthenticatedUser(cred.user, 'contributor');
-      } catch (err) {
-        setAuthError(getFriendlyAuthError(err));
-      } finally {
-        manualAuthInFlightRef.current = false;
-        setIsSigningIn(false);
-      }
-    },
-    [resolveAuthenticatedUser],
-  );
-
   const logout = useCallback(async () => {
     await signOut(auth);
     resetUserSessionState();
-    resetPhoneAuth();
     setAuthError(null);
     setAuthNotice(null);
     showToast('Signed out securely', 'info');
-  }, [resetUserSessionState, resetPhoneAuth, showToast]);
+  }, [resetUserSessionState, showToast]);
 
   const openProfileModal = useCallback(() => setIsProfileModalOpen(true), []);
   const closeProfileModal = useCallback(() => setIsProfileModalOpen(false), []);
 
   const updateStudentProfile = useCallback(
-    async (
-      profile: Omit<StudentProfile, 'id' | 'email' | 'phoneNumber' | 'isConfigured'>,
-    ) => {
+    async (profile: Omit<StudentProfile, 'id' | 'email' | 'isConfigured'>) => {
       if (!uid) return;
       const userPath = `users/${uid}`;
       try {
@@ -1766,8 +1612,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       authError,
       authNotice,
       isSigningIn,
-      phoneOtpSent,
-      pendingPhoneNumber,
       activeRole,
       studentProfile,
       crAssignments,
@@ -1788,9 +1632,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       signInContributorEmail,
       signUpContributorEmail,
       signInReviewerEmail,
-      sendPhoneOtp,
-      verifyPhoneOtp,
-      resetPhoneAuth,
       resendVerificationEmail,
       refreshVerificationStatus,
       logout,
@@ -1818,8 +1659,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       authError,
       authNotice,
       isSigningIn,
-      phoneOtpSent,
-      pendingPhoneNumber,
       activeRole,
       studentProfile,
       crAssignments,
@@ -1840,9 +1679,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       signInContributorEmail,
       signUpContributorEmail,
       signInReviewerEmail,
-      sendPhoneOtp,
-      verifyPhoneOtp,
-      resetPhoneAuth,
       resendVerificationEmail,
       refreshVerificationStatus,
       logout,

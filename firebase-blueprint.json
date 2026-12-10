@@ -45,7 +45,7 @@
     },
     "UserPrivateInfo": {
       "title": "UserPrivateInfo",
-      "description": "Isolated PII record containing verified email address or phone number for a user.",
+      "description": "Isolated PII record containing verified email address for a user.",
       "type": "object",
       "properties": {
         "uid": {
@@ -59,17 +59,12 @@
           "minLength": 3,
           "maxLength": 120
         },
-        "phoneNumber": {
-          "type": "string",
-          "minLength": 7,
-          "maxLength": 20
-        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
       },
-      "required": ["uid", "updatedAt"]
+      "required": ["uid", "email", "updatedAt"]
     },
     "AdminRecord": {
       "title": "AdminRecord",

@@ -11,28 +11,16 @@ import {
   Lock,
   Mail,
   MailCheck,
-  Phone,
   ShieldAlert,
   ShieldCheck,
-  Smartphone,
   User,
 } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNotes } from '../context/NotesContext';
 import { COURSES, SECTIONS, SEMESTERS } from '../data/sampleNotes';
 
 type ContributorTab = 'signin' | 'signup';
-type SignInMethod = 'email' | 'phone';
-
-const COUNTRY_CODES = [
-  { code: '+91', label: 'IN +91' },
-  { code: '+1', label: 'US +1' },
-  { code: '+44', label: 'UK +44' },
-  { code: '+971', label: 'AE +971' },
-  { code: '+65', label: 'SG +65' },
-  { code: '+61', label: 'AU +61' },
-];
 
 function GoogleMark() {
   return (
@@ -75,8 +63,6 @@ export function AuthPortalView() {
     authError,
     authNotice,
     isSigningIn,
-    phoneOtpSent,
-    pendingPhoneNumber,
     setAuthPortalMode,
     clearAuthError,
     clearAuthNotice,
@@ -84,16 +70,12 @@ export function AuthPortalView() {
     signInContributorEmail,
     signUpContributorEmail,
     signInReviewerEmail,
-    sendPhoneOtp,
-    verifyPhoneOtp,
-    resetPhoneAuth,
     resendVerificationEmail,
     refreshVerificationStatus,
     logout,
   } = useNotes();
 
   const [contributorTab, setContributorTab] = useState<ContributorTab>('signin');
-  const [signInMethod, setSignInMethod] = useState<SignInMethod>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -101,28 +83,10 @@ export function AuthPortalView() {
   const [course, setCourse] = useState<string>(COURSES[0]);
   const [semester, setSemester] = useState<number>(4);
   const [section, setSection] = useState<string>('A');
-  const [countryCode, setCountryCode] = useState<string>('+91');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [otpCode, setOtpCode] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
-  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
 
   const displayError = localError ?? authError;
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  const resolveE164Phone = (): string | null => {
-    const cleaned = phoneInput.replace(/[\s()-]/g, '').trim();
-    if (!cleaned) return null;
-    if (cleaned.startsWith('+')) {
-      return /^\+[1-9]\d{6,14}$/.test(cleaned) ? cleaned : null;
-    }
-    const digits = cleaned.replace(/\D/g, '');
-    if (digits.length < 7 || digits.length > 15) {
-      return null;
-    }
-    const combined = `${countryCode}${digits}`;
-    return /^\+[1-9]\d{6,14}$/.test(combined) ? combined : null;
-  };
 
   const handleContributorSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -172,53 +136,6 @@ export function AuthPortalView() {
       return;
     }
     await signInReviewerEmail(email.trim(), password);
-  };
-
-  const handleSendPhoneOtp = async (e: FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    clearAuthError();
-    clearAuthNotice();
-
-    const formattedPhone = resolveE164Phone();
-    if (!formattedPhone) {
-      setLocalError(
-        'Please enter a valid mobile number (7–15 digits, with or without country code).',
-      );
-      return;
-    }
-    if (!recaptchaContainerRef.current) {
-      setLocalError('Verification widget is not ready yet. Please try again.');
-      return;
-    }
-    setOtpCode('');
-    await sendPhoneOtp(formattedPhone, recaptchaContainerRef.current);
-  };
-
-  const handleVerifyPhoneOtp = async (e: FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    clearAuthError();
-
-    const digitsOnly = otpCode.replace(/\D/g, '');
-    if (digitsOnly.length !== 6) {
-      setLocalError('Please enter the 6-digit SMS verification code.');
-      return;
-    }
-    await verifyPhoneOtp(digitsOnly);
-  };
-
-  const handleResendPhoneOtp = async () => {
-    setLocalError(null);
-    clearAuthError();
-    clearAuthNotice();
-    const targetPhone = pendingPhoneNumber ?? resolveE164Phone();
-    if (!targetPhone || !recaptchaContainerRef.current) {
-      resetPhoneAuth();
-      return;
-    }
-    setOtpCode('');
-    await sendPhoneOtp(targetPhone, recaptchaContainerRef.current);
   };
 
   if (needsEmailVerification && firebaseUser) {
@@ -597,10 +514,6 @@ export function AuthPortalView() {
             whileTap={{ scale: 0.98 }}
             onClick={() => {
               setLocalError(null);
-              clearAuthError();
-              clearAuthNotice();
-              resetPhoneAuth();
-              setOtpCode('');
               setShowPassword(false);
               setAuthPortalMode('reviewer');
             }}
@@ -721,7 +634,6 @@ export function AuthPortalView() {
                     setContributorTab('signin');
                     setLocalError(null);
                     clearAuthError();
-                    clearAuthNotice();
                   }}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     contributorTab === 'signin'
@@ -737,12 +649,8 @@ export function AuthPortalView() {
                   aria-selected={contributorTab === 'signup'}
                   onClick={() => {
                     setContributorTab('signup');
-                    setSignInMethod('email');
                     setLocalError(null);
                     clearAuthError();
-                    clearAuthNotice();
-                    resetPhoneAuth();
-                    setOtpCode('');
                   }}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     contributorTab === 'signup'
@@ -775,23 +683,12 @@ export function AuthPortalView() {
               )}
             </AnimatePresence>
 
-            {authNotice && !displayError && (
-              <div
-                role="status"
-                className="mt-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900"
-              >
-                {authNotice}
-              </div>
-            )}
-
             <motion.button
               type="button"
               whileTap={{ scale: 0.99 }}
               disabled={isSigningIn}
               onClick={() => {
                 setLocalError(null);
-                clearAuthError();
-                clearAuthNotice();
                 void signInWithGoogle('contributor');
               }}
               className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-navy-950 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
@@ -806,254 +703,17 @@ export function AuthPortalView() {
 
             <div className="my-6 flex items-center gap-3 text-xs text-slate-400">
               <div className="h-px flex-1 bg-slate-200" />
-              <span>
-                {contributorTab === 'signin'
-                  ? 'or sign in with'
-                  : 'or create account with Email'}
-              </span>
+              <span>or use Email &amp; Password</span>
               <div className="h-px flex-1 bg-slate-200" />
             </div>
 
-            {contributorTab === 'signin' && (
-              <div
-                role="tablist"
-                aria-label="Sign-in method"
-                className="mb-5 grid grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-1"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={signInMethod === 'email'}
-                  onClick={() => {
-                    setSignInMethod('email');
-                    setLocalError(null);
-                    clearAuthError();
-                    clearAuthNotice();
-                    resetPhoneAuth();
-                    setOtpCode('');
-                  }}
-                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                    signInMethod === 'email'
-                      ? 'bg-white text-navy-950 shadow-xs'
-                      : 'text-slate-600 hover:text-navy-950'
-                  }`}
-                >
-                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Email &amp; Password</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={signInMethod === 'phone'}
-                  onClick={() => {
-                    setSignInMethod('phone');
-                    setLocalError(null);
-                    clearAuthError();
-                    clearAuthNotice();
-                  }}
-                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                    signInMethod === 'phone'
-                      ? 'bg-white text-navy-950 shadow-xs'
-                      : 'text-slate-600 hover:text-navy-950'
-                  }`}
-                >
-                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Phone Number</span>
-                </button>
-              </div>
-            )}
-
-            {contributorTab === 'signin' && signInMethod === 'phone' ? (
-              <div className="space-y-4">
-                {!phoneOtpSent ? (
-                  <form
-                    noValidate
-                    onSubmit={(e) => {
-                      void handleSendPhoneOtp(e);
-                    }}
-                    className="space-y-4"
-                  >
-                    <div>
-                      <label
-                        htmlFor="contrib-phone"
-                        className="block text-xs font-semibold text-slate-700"
-                      >
-                        Mobile Number
-                      </label>
-                      <div className="mt-1.5 flex gap-2.5">
-                        <select
-                          aria-label="Country calling code"
-                          value={countryCode}
-                          onChange={(e) => setCountryCode(e.target.value)}
-                          className="h-11 w-28 shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-semibold text-navy-950 transition-all duration-150 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-600/10"
-                        >
-                          {COUNTRY_CODES.map((c) => (
-                            <option key={c.code} value={c.code}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
-
-                        <div className="relative flex-1">
-                          <Phone
-                            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            aria-hidden="true"
-                          />
-                          <input
-                            id="contrib-phone"
-                            type="tel"
-                            inputMode="tel"
-                            autoComplete="tel-national"
-                            required
-                            value={phoneInput}
-                            onChange={(e) => setPhoneInput(e.target.value)}
-                            placeholder="98765 43210"
-                            className={`${INPUT_BASE} pr-4 pl-10`}
-                          />
-                        </div>
-                      </div>
-                      <p className="mt-2 text-xs text-slate-500">
-                        We will send a 6-digit SMS code to verify your number.
-                        New accounts can set up their course and section right
-                        after sign-in.
-                      </p>
-                    </div>
-
-                    <div
-                      ref={recaptchaContainerRef}
-                      className="flex justify-center"
-                    />
-
-                    <motion.button
-                      type="submit"
-                      whileTap={{ scale: 0.99 }}
-                      disabled={isSigningIn}
-                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-navy-950 to-navy-800 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-navy-900 hover:to-navy-700 disabled:opacity-60"
-                    >
-                      {isSigningIn ? (
-                        <>
-                          <Loader2
-                            className="h-4 w-4 animate-spin"
-                            aria-hidden="true"
-                          />
-                          <span>Sending Verification Code...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Smartphone className="h-4 w-4" aria-hidden="true" />
-                          <span>Send Verification Code</span>
-                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                        </>
-                      )}
-                    </motion.button>
-                  </form>
-                ) : (
-                  <form
-                    noValidate
-                    onSubmit={(e) => {
-                      void handleVerifyPhoneOtp(e);
-                    }}
-                    className="space-y-4"
-                  >
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
-                      <span className="text-slate-600">
-                        Code sent to{' '}
-                        <strong className="font-semibold text-navy-950">
-                          {pendingPhoneNumber}
-                        </strong>
-                      </span>
-                      <button
-                        type="button"
-                        disabled={isSigningIn}
-                        onClick={() => {
-                          setLocalError(null);
-                          clearAuthError();
-                          clearAuthNotice();
-                          resetPhoneAuth();
-                          setOtpCode('');
-                        }}
-                        className="font-semibold text-blue-700 hover:text-navy-950 disabled:opacity-60 whitespace-nowrap shrink-0"
-                      >
-                        Change number
-                      </button>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contrib-otp"
-                        className="block text-xs font-semibold text-slate-700"
-                      >
-                        6-Digit Verification Code
-                      </label>
-                      <input
-                        id="contrib-otp"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        required
-                        value={otpCode}
-                        onChange={(e) =>
-                          setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                        }
-                        placeholder="000000"
-                        className={`${INPUT_BASE} mt-1.5 px-4 text-center font-mono text-base font-semibold tracking-[0.35em]`}
-                      />
-                    </div>
-
-                    <div
-                      ref={recaptchaContainerRef}
-                      className="flex justify-center"
-                    />
-
-                    <div className="space-y-2.5">
-                      <motion.button
-                        type="submit"
-                        whileTap={{ scale: 0.99 }}
-                        disabled={isSigningIn}
-                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-navy-950 to-navy-800 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-navy-900 hover:to-navy-700 disabled:opacity-60"
-                      >
-                        {isSigningIn ? (
-                          <>
-                            <Loader2
-                              className="h-4 w-4 animate-spin"
-                              aria-hidden="true"
-                            />
-                            <span>Verifying Code...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Verify Code &amp; Sign In</span>
-                            <ArrowRight
-                              className="h-4 w-4"
-                              aria-hidden="true"
-                            />
-                          </>
-                        )}
-                      </motion.button>
-
-                      <button
-                        type="button"
-                        disabled={isSigningIn}
-                        onClick={() => {
-                          void handleResendPhoneOtp();
-                        }}
-                        className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-                      >
-                        Resend SMS Code
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            ) : (
-              <form
-                noValidate
-                onSubmit={(e) => {
-                  void handleContributorSubmit(e);
-                }}
-                className="space-y-4"
-              >
+            <form
+              noValidate
+              onSubmit={(e) => {
+                void handleContributorSubmit(e);
+              }}
+              className="space-y-4"
+            >
               <AnimatePresence initial={false}>
                 {contributorTab === 'signup' && (
                   <motion.div
@@ -1249,7 +909,6 @@ export function AuthPortalView() {
                 )}
               </motion.button>
             </form>
-            )}
           </div>
         </motion.main>
 

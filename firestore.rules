@@ -29,22 +29,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function hasVerifiedEmail() {
+    function isVerifiedEmail() {
       return isSignedIn()
         && request.auth.token.email is string
         && request.auth.token.email.size() <= 120
         && request.auth.token.email_verified == true;
-    }
-
-    function hasVerifiedPhone() {
-      return isSignedIn()
-        && request.auth.token.phone_number is string
-        && request.auth.token.phone_number.size() >= 7
-        && request.auth.token.phone_number.size() <= 20;
-    }
-
-    function isVerifiedUser() {
-      return hasVerifiedEmail() || hasVerifiedPhone();
     }
 
     function isOwner(userId) {
@@ -52,13 +41,13 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return hasVerifiedEmail()
+      return isVerifiedEmail()
         && request.auth.token.email.lower() == 'avanish.kumar_cs26@gla.ac.in';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin()
-        || (hasVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+        || (isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
     function myEmailKey() {
@@ -66,7 +55,7 @@ service cloud.firestore {
     }
 
     function hasReviewerRecord() {
-      return hasVerifiedEmail()
+      return isVerifiedEmail()
         && exists(/databases/$(database)/documents/reviewerAccess/$(myEmailKey()));
     }
 
@@ -108,12 +97,10 @@ service cloud.firestore {
     }
 
     function isValidUserPrivateInfo(data, userId) {
-      return data.keys().hasAll(['uid', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'phoneNumber', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
-        && (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 120))
-        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 20))
-        && (('email' in data) || ('phoneNumber' in data))
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
         && data.updatedAt is timestamp;
     }
 
@@ -262,15 +249,15 @@ service cloud.firestore {
 
     // --- Collection Rules ---
     match /users/{userId} {
-      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow get: if isVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerifiedUser()
+      allow create: if isVerifiedEmail()
         && isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
+      allow update: if isVerifiedEmail()
         && isValidId(userId)
         && (isOwner(userId) || isAdmin())
         && isValidUserProfile(incoming(), userId)
@@ -280,8 +267,8 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'course', 'semester', 'section', 'isConfigured', 'updatedAt']);
 
       match /private/{docId} {
-        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
-        allow create, update: if isVerifiedUser()
+        allow get: if isVerifiedEmail() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow create, update: if isVerifiedEmail()
           && isValidId(userId)
           && isValidId(docId)
           && (isOwner(userId) || isAdmin())
@@ -290,21 +277,21 @@ service cloud.firestore {
       }
 
       match /bookmarks/{noteId} {
-        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
-        allow list: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
-        allow create: if isVerifiedUser()
+        allow get: if isVerifiedEmail() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isVerifiedEmail() && isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedEmail()
           && isValidId(userId)
           && isValidId(noteId)
           && isOwner(userId)
           && isValidBookmark(incoming(), userId, noteId)
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/notes/$(noteId));
-        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow delete: if isVerifiedEmail() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
       }
     }
 
     match /admins/{userId} {
-      allow get: if hasVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow get: if isVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
       allow list: if isBootstrappedAdmin();
       allow create: if isBootstrappedAdmin()
         && isValidId(userId)
@@ -333,7 +320,7 @@ service cloud.firestore {
     }
 
     match /reviewerAccess/{emailKey} {
-      allow get: if hasVerifiedEmail() && isValidId(emailKey) && (isAdmin() || emailKey == myEmailKey());
+      allow get: if isVerifiedEmail() && isValidId(emailKey) && (isAdmin() || emailKey == myEmailKey());
       allow list: if isAdmin();
       allow create, update: if isAdmin()
         && isValidId(emailKey)
@@ -343,9 +330,9 @@ service cloud.firestore {
     }
 
     match /notes/{noteId} {
-      allow get: if isVerifiedUser() && isValidId(noteId) && canReadNoteDoc(existing());
-      allow list: if isVerifiedUser() && canReadNoteDoc(existing());
-      allow create: if isVerifiedUser()
+      allow get: if isVerifiedEmail() && isValidId(noteId) && canReadNoteDoc(existing());
+      allow list: if isVerifiedEmail() && canReadNoteDoc(existing());
+      allow create: if isVerifiedEmail()
         && isValidId(noteId)
         && isValidNote(incoming())
         && incoming().authorId == request.auth.uid
@@ -358,7 +345,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
+      allow update: if isVerifiedEmail()
         && isValidId(noteId)
         && isValidNote(incoming())
         && incoming().authorId == existing().authorId
@@ -400,18 +387,18 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser()
+      allow delete: if isVerifiedEmail()
         && isValidId(noteId)
         && (isAdmin() || (existing().authorId == request.auth.uid && existing().status != 'approved'));
     }
 
     match /noteFiles/{noteId} {
-      allow get: if isVerifiedUser()
+      allow get: if isVerifiedEmail()
         && isValidId(noteId)
         && exists(/databases/$(database)/documents/notes/$(noteId))
         && canReadNoteDoc(get(/databases/$(database)/documents/notes/$(noteId)).data);
 
-      allow create: if isVerifiedUser()
+      allow create: if isVerifiedEmail()
         && isValidId(noteId)
         && isValidNoteFile(incoming(), noteId)
         && incoming().authorId == request.auth.uid
@@ -419,7 +406,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/notes/$(noteId))
         && get(/databases/$(database)/documents/notes/$(noteId)).data.authorId == request.auth.uid;
 
-      allow delete: if isVerifiedUser()
+      allow delete: if isVerifiedEmail()
         && isValidId(noteId)
         && (
           isAdmin()
@@ -430,12 +417,12 @@ service cloud.firestore {
         );
 
       match /chunks/{chunkId} {
-        allow get, list: if isVerifiedUser()
+        allow get, list: if isVerifiedEmail()
           && isValidId(noteId)
           && exists(/databases/$(database)/documents/notes/$(noteId))
           && canReadNoteDoc(get(/databases/$(database)/documents/notes/$(noteId)).data);
 
-        allow create: if isVerifiedUser()
+        allow create: if isVerifiedEmail()
           && isValidId(noteId)
           && isValidId(chunkId)
           && isValidNoteFileChunk(incoming())
@@ -443,7 +430,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/noteFiles/$(noteId))
           && get(/databases/$(database)/documents/noteFiles/$(noteId)).data.authorId == request.auth.uid;
 
-        allow delete: if isVerifiedUser()
+        allow delete: if isVerifiedEmail()
           && isValidId(noteId)
           && isValidId(chunkId)
           && (isAdmin() || existing().authorId == request.auth.uid);
@@ -451,14 +438,14 @@ service cloud.firestore {
     }
 
     match /reports/{reportId} {
-      allow get, list: if isVerifiedUser()
+      allow get, list: if isVerifiedEmail()
         && (
           isAdmin()
           || existing().reportedByUid == request.auth.uid
           || isCrForScope(existing().noteCourse, existing().noteSemester, existing().noteSection)
         );
 
-      allow create: if isVerifiedUser()
+      allow create: if isVerifiedEmail()
         && isValidId(reportId)
         && isValidReport(incoming())
         && incoming().reportedByUid == request.auth.uid
@@ -470,7 +457,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/notes/$(incoming().noteId)).data.semester == incoming().noteSemester
         && get(/databases/$(database)/documents/notes/$(incoming().noteId)).data.section == incoming().noteSection;
 
-      allow update: if isVerifiedUser()
+      allow update: if isVerifiedEmail()
         && isValidId(reportId)
         && isValidReport(incoming())
         && (isAdmin() || (existing().resolved == false && isCrForScope(existing().noteCourse, existing().noteSemester, existing().noteSection)))

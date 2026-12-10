@@ -28,12 +28,11 @@ const assertions: Array<{ name: string; pass: boolean; detail: string }> = [
     detail: 'Every collection in firebase-blueprint.json is matched.',
   },
   {
-    name: 'Email or phone verification required, with email-only admin/CR checks',
+    name: 'Email verification required before data reads/writes',
     pass:
       rules.includes('request.auth.token.email_verified == true') &&
-      rules.includes('request.auth.token.phone_number is string') &&
-      /hasVerifiedEmail\(\)\s*&&\s*exists\(\/databases\/\$\(database\)\/documents\/reviewerAccess\/\$\(myEmailKey\(\)\)\)/.test(rules),
-    detail: 'Allows verified email or verified phone contributors while keeping reviewer/admin roles strictly email-verified.',
+      /isVerifiedEmail\(\)\s*&&\s*exists\(\/databases\/\$\(database\)\/documents\/reviewerAccess\/\$\(myEmailKey\(\)\)\)/.test(rules),
+    detail: 'All user-level operations require verified email.',
   },
   {
     name: 'Self-approval on note creation blocked',
