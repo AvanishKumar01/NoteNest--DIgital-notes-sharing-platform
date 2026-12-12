@@ -639,7 +639,7 @@ export function ReviewDashboardView({
                   required
                   value={newCrEmail}
                   onChange={(e) => setNewCrEmail(e.target.value)}
-                  placeholder="e.g., rohan.verma@example.com"
+                  placeholder="Please enter a valid email"
                   className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
                 />
               </div>

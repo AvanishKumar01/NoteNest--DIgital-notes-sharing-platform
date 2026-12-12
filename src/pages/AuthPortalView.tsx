@@ -457,7 +457,7 @@ export function AuthPortalView() {
                           autoComplete="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="reviewer@example.com"
+                          placeholder="Please enter a valid email"
                           className={`${INPUT_BASE} pr-4 pl-10`}
                         />
                       </div>
@@ -533,7 +533,7 @@ export function AuthPortalView() {
                           autoComplete="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="reviewer@example.com"
+                          placeholder="Please enter a valid email"
                           className={`${INPUT_BASE} pr-4 pl-10`}
                         />
                       </div>
@@ -904,7 +904,7 @@ export function AuthPortalView() {
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
+                      placeholder="Please enter a valid email"
                       className={`${INPUT_BASE} pr-4 pl-10`}
                     />
                   </div>
@@ -1083,7 +1083,7 @@ export function AuthPortalView() {
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
+                      placeholder="Please enter a valid email"
                       className={`${INPUT_BASE} pr-4 pl-10`}
                     />
                   </div>
