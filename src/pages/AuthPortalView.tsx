@@ -70,12 +70,15 @@ export function AuthPortalView() {
     signInContributorEmail,
     signUpContributorEmail,
     signInReviewerEmail,
+    sendPasswordReset,
     resendVerificationEmail,
     refreshVerificationStatus,
     logout,
   } = useNotes();
 
   const [contributorTab, setContributorTab] = useState<ContributorTab>('signin');
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -136,6 +139,23 @@ export function AuthPortalView() {
       return;
     }
     await signInReviewerEmail(email.trim(), password);
+  };
+
+  const handlePasswordResetSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+    clearAuthNotice();
+
+    if (!emailRegex.test(email.trim())) {
+      setLocalError('Please enter a valid email address to receive a reset link.');
+      return;
+    }
+
+    const ok = await sendPasswordReset(email.trim());
+    if (ok) {
+      setResetSent(true);
+    }
   };
 
   if (needsEmailVerification && firebaseUser) {
@@ -259,6 +279,10 @@ export function AuthPortalView() {
               whileTap={{ scale: 0.98 }}
               onClick={() => {
                 setLocalError(null);
+                clearAuthError();
+                clearAuthNotice();
+                setIsForgotPassword(false);
+                setResetSent(false);
                 setShowPassword(false);
                 setAuthPortalMode('contributor');
               }}
@@ -337,8 +361,7 @@ export function AuthPortalView() {
                   Reviewer Authentication
                 </h2>
                 <p className="mt-1.5 text-sm text-slate-500">
-                  Use your authorized GLA University email assigned in the Admin
-                  CR registry.
+                  Use your authorized email assigned in the Admin CR registry.
                 </p>
 
                 <AnimatePresence mode="wait">
@@ -361,12 +384,25 @@ export function AuthPortalView() {
                   )}
                 </AnimatePresence>
 
+                {authNotice && !displayError && (
+                  <div
+                    role="status"
+                    className="mt-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900"
+                  >
+                    {authNotice}
+                  </div>
+                )}
+
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.99 }}
                   disabled={isSigningIn}
                   onClick={() => {
                     setLocalError(null);
+                    clearAuthError();
+                    clearAuthNotice();
+                    setIsForgotPassword(false);
+                    setResetSent(false);
                     void signInWithGoogle('reviewer');
                   }}
                   className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-navy-950 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
@@ -381,104 +417,206 @@ export function AuthPortalView() {
 
                 <div className="my-6 flex items-center gap-3 text-xs text-slate-400">
                   <div className="h-px flex-1 bg-slate-200" />
-                  <span>or use Reviewer Email &amp; Password</span>
+                  <span>
+                    {isForgotPassword
+                      ? 'reset reviewer password'
+                      : 'or use Reviewer Email & Password'}
+                  </span>
                   <div className="h-px flex-1 bg-slate-200" />
                 </div>
 
-                <form
-                  noValidate
-                  onSubmit={(e) => {
-                    void handleReviewerSubmit(e);
-                  }}
-                  className="space-y-4"
-                >
-                  <div>
-                    <label
-                      htmlFor="reviewer-email"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      Authorized Reviewer Email
-                    </label>
-                    <div className="relative mt-1.5">
-                      <Mail
-                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="reviewer-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="cr.name@gla.ac.in"
-                        className={`${INPUT_BASE} pr-4 pl-10`}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="reviewer-password"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      Password
-                    </label>
-                    <div className="relative mt-1.5">
-                      <Lock
-                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="reviewer-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
-                        className={`${INPUT_BASE} pr-11 pl-10`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={
-                          showPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-navy-950"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <motion.button
-                    type="submit"
-                    whileTap={{ scale: 0.99 }}
-                    disabled={isSigningIn}
-                    className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-navy-950 to-navy-800 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-navy-900 hover:to-navy-700 disabled:opacity-60"
+                {isForgotPassword ? (
+                  <form
+                    noValidate
+                    onSubmit={(e) => {
+                      void handlePasswordResetSubmit(e);
+                    }}
+                    className="space-y-4"
                   >
-                    {isSigningIn ? (
-                      <>
-                        <Loader2
-                          className="h-4 w-4 animate-spin"
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      Enter your authorized reviewer email address and we will
+                      send a password reset link to your inbox.
+                    </p>
+
+                    <div>
+                      <label
+                        htmlFor="reviewer-reset-email"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        Authorized Reviewer Email
+                      </label>
+                      <div className="relative mt-1.5">
+                        <Mail
+                          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
                           aria-hidden="true"
                         />
-                        <span>Verifying Reviewer Access...</span>
-                      </>
-                    ) : (
-                      <>
-                        <KeyRound className="h-4 w-4" aria-hidden="true" />
-                        <span>Verify &amp; Open Review Dashboard</span>
-                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      </>
-                    )}
-                  </motion.button>
-                </form>
+                        <input
+                          id="reviewer-reset-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="reviewer@example.com"
+                          className={`${INPUT_BASE} pr-4 pl-10`}
+                        />
+                      </div>
+                    </div>
+
+                    <motion.button
+                      type="submit"
+                      whileTap={{ scale: 0.99 }}
+                      disabled={isSigningIn}
+                      className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-navy-950 to-navy-800 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-navy-900 hover:to-navy-700 disabled:opacity-60"
+                    >
+                      {isSigningIn ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          <span>Sending Reset Link...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {resetSent
+                              ? 'Resend Password Reset Link'
+                              : 'Send Password Reset Link'}
+                          </span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </motion.button>
+
+                    <button
+                      type="button"
+                      disabled={isSigningIn}
+                      onClick={() => {
+                        setIsForgotPassword(false);
+                        setResetSent(false);
+                        setLocalError(null);
+                        clearAuthError();
+                        clearAuthNotice();
+                      }}
+                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-slate-600 transition-colors hover:text-navy-950 disabled:opacity-60"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Back to Reviewer Sign In</span>
+                    </button>
+                  </form>
+                ) : (
+                  <form
+                    noValidate
+                    onSubmit={(e) => {
+                      void handleReviewerSubmit(e);
+                    }}
+                    className="space-y-4"
+                  >
+                    <div>
+                      <label
+                        htmlFor="reviewer-email"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        Authorized Reviewer Email
+                      </label>
+                      <div className="relative mt-1.5">
+                        <Mail
+                          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="reviewer-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="reviewer@example.com"
+                          className={`${INPUT_BASE} pr-4 pl-10`}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="reviewer-password"
+                          className="block text-xs font-semibold text-slate-700"
+                        >
+                          Password
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsForgotPassword(true);
+                            setResetSent(false);
+                            setLocalError(null);
+                            clearAuthError();
+                            clearAuthNotice();
+                          }}
+                          className="text-xs font-semibold text-blue-700 transition-colors hover:text-navy-950 whitespace-nowrap shrink-0"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <div className="relative mt-1.5">
+                        <Lock
+                          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="reviewer-password"
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Enter your password"
+                          className={`${INPUT_BASE} pr-11 pl-10`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={
+                            showPassword ? 'Hide password' : 'Show password'
+                          }
+                          className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-navy-950"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <motion.button
+                      type="submit"
+                      whileTap={{ scale: 0.99 }}
+                      disabled={isSigningIn}
+                      className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-navy-950 to-navy-800 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-navy-900 hover:to-navy-700 disabled:opacity-60"
+                    >
+                      {isSigningIn ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          <span>Verifying Reviewer Access...</span>
+                        </>
+                      ) : (
+                        <>
+                          <KeyRound className="h-4 w-4" aria-hidden="true" />
+                          <span>Verify &amp; Open Review Dashboard</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </motion.button>
+                  </form>
+                )}
               </div>
             </div>
           </motion.main>
@@ -514,6 +652,10 @@ export function AuthPortalView() {
             whileTap={{ scale: 0.98 }}
             onClick={() => {
               setLocalError(null);
+              clearAuthError();
+              clearAuthNotice();
+              setIsForgotPassword(false);
+              setResetSent(false);
               setShowPassword(false);
               setAuthPortalMode('reviewer');
             }}
@@ -632,8 +774,11 @@ export function AuthPortalView() {
                   aria-selected={contributorTab === 'signin'}
                   onClick={() => {
                     setContributorTab('signin');
+                    setIsForgotPassword(false);
+                    setResetSent(false);
                     setLocalError(null);
                     clearAuthError();
+                    clearAuthNotice();
                   }}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     contributorTab === 'signin'
@@ -649,8 +794,11 @@ export function AuthPortalView() {
                   aria-selected={contributorTab === 'signup'}
                   onClick={() => {
                     setContributorTab('signup');
+                    setIsForgotPassword(false);
+                    setResetSent(false);
                     setLocalError(null);
                     clearAuthError();
+                    clearAuthNotice();
                   }}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     contributorTab === 'signup'
@@ -683,12 +831,25 @@ export function AuthPortalView() {
               )}
             </AnimatePresence>
 
+            {authNotice && !displayError && (
+              <div
+                role="status"
+                className="mt-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900"
+              >
+                {authNotice}
+              </div>
+            )}
+
             <motion.button
               type="button"
               whileTap={{ scale: 0.99 }}
               disabled={isSigningIn}
               onClick={() => {
                 setLocalError(null);
+                clearAuthError();
+                clearAuthNotice();
+                setIsForgotPassword(false);
+                setResetSent(false);
                 void signInWithGoogle('contributor');
               }}
               className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-navy-950 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
@@ -703,17 +864,103 @@ export function AuthPortalView() {
 
             <div className="my-6 flex items-center gap-3 text-xs text-slate-400">
               <div className="h-px flex-1 bg-slate-200" />
-              <span>or use Email &amp; Password</span>
+              <span>
+                {contributorTab === 'signin' && isForgotPassword
+                  ? 'reset your password'
+                  : 'or use Email & Password'}
+              </span>
               <div className="h-px flex-1 bg-slate-200" />
             </div>
 
-            <form
-              noValidate
-              onSubmit={(e) => {
-                void handleContributorSubmit(e);
-              }}
-              className="space-y-4"
-            >
+            {contributorTab === 'signin' && isForgotPassword ? (
+              <form
+                noValidate
+                onSubmit={(e) => {
+                  void handlePasswordResetSubmit(e);
+                }}
+                className="space-y-4"
+              >
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Enter the Gmail or university email linked to your NoteNest
+                  account and we will send you a password reset link.
+                </p>
+
+                <div>
+                  <label
+                    htmlFor="contrib-reset-email"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Email Address
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Mail
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="contrib-reset-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className={`${INPUT_BASE} pr-4 pl-10`}
+                    />
+                  </div>
+                </div>
+
+                <motion.button
+                  type="submit"
+                  whileTap={{ scale: 0.99 }}
+                  disabled={isSigningIn}
+                  className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-navy-950 to-navy-800 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-navy-900 hover:to-navy-700 disabled:opacity-60"
+                >
+                  {isSigningIn ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Sending Reset Link...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mail className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {resetSent
+                          ? 'Resend Password Reset Link'
+                          : 'Send Password Reset Link'}
+                      </span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </>
+                  )}
+                </motion.button>
+
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={() => {
+                    setIsForgotPassword(false);
+                    setResetSent(false);
+                    setLocalError(null);
+                    clearAuthError();
+                    clearAuthNotice();
+                  }}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-slate-600 transition-colors hover:text-navy-950 disabled:opacity-60"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Back to Email &amp; Password Sign In</span>
+                </button>
+              </form>
+            ) : (
+              <form
+                noValidate
+                onSubmit={(e) => {
+                  void handleContributorSubmit(e);
+                }}
+                className="space-y-4"
+              >
               <AnimatePresence initial={false}>
                 {contributorTab === 'signup' && (
                   <motion.div
@@ -836,19 +1083,36 @@ export function AuthPortalView() {
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="student@gla.ac.in"
+                      placeholder="name@example.com"
                       className={`${INPUT_BASE} pr-4 pl-10`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="contrib-password"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="contrib-password"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Password
+                    </label>
+                    {contributorTab === 'signin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsForgotPassword(true);
+                          setResetSent(false);
+                          setLocalError(null);
+                          clearAuthError();
+                          clearAuthNotice();
+                        }}
+                        className="text-xs font-semibold text-blue-700 transition-colors hover:text-navy-950 whitespace-nowrap shrink-0"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
                   <div className="relative mt-1.5">
                     <Lock
                       className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -909,6 +1173,7 @@ export function AuthPortalView() {
                 )}
               </motion.button>
             </form>
+            )}
           </div>
         </motion.main>
 

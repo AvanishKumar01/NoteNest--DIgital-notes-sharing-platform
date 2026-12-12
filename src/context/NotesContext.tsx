@@ -3,6 +3,7 @@ import {
   onAuthStateChanged,
   reload,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -114,6 +115,7 @@ interface NotesContextValue {
   signInContributorEmail: (email: string, password: string) => Promise<void>;
   signUpContributorEmail: (input: ContributorSignupInput) => Promise<void>;
   signInReviewerEmail: (email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<boolean>;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<void>;
   logout: () => Promise<void>;
@@ -973,6 +975,40 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [resolveAuthenticatedUser],
   );
 
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<boolean> => {
+      const cleanEmail = email.trim();
+      setAuthError(null);
+      setAuthNotice(null);
+      setIsSigningIn(true);
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+        setAuthNotice(
+          `Password reset link sent to ${cleanEmail}. Check your inbox (and Spam/Junk folder) to set a new password.`,
+        );
+        return true;
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err && 'code' in err
+            ? String((err as { code: string }).code)
+            : '';
+        if (code === 'auth/user-not-found') {
+          setAuthError(
+            'No NoteNest account found with this email address. Please check the spelling or create a new account.',
+          );
+        } else if (code === 'auth/missing-email') {
+          setAuthError('Please enter your email address first.');
+        } else {
+          setAuthError(getFriendlyAuthError(err));
+        }
+        return false;
+      } finally {
+        setIsSigningIn(false);
+      }
+    },
+    [],
+  );
+
   const resendVerificationEmail = useCallback(async () => {
     if (!auth.currentUser) return;
     setAuthError(null);
@@ -1632,6 +1668,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       signInContributorEmail,
       signUpContributorEmail,
       signInReviewerEmail,
+      sendPasswordReset,
       resendVerificationEmail,
       refreshVerificationStatus,
       logout,
@@ -1679,6 +1716,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       signInContributorEmail,
       signUpContributorEmail,
       signInReviewerEmail,
+      sendPasswordReset,
       resendVerificationEmail,
       refreshVerificationStatus,
       logout,
