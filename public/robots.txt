@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /*?portal=
+Disallow: /*?view=
+
+Sitemap: https://notenest-gla.vercel.app/sitemap.xml
